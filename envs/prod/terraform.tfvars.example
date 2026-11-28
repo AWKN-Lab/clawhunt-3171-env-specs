@@ -12,6 +12,7 @@ deletion_protection   = true
 public_access         = false
 backup_retention_days = 30
 redis_replicas        = 2
+availability_zones    = ["fictional-az-a", "fictional-az-b"]
 node_count            = 2
 log_retention_days    = 180
 alert_enabled         = true

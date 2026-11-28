@@ -1,7 +1,8 @@
 # ClawHunt #3171 (S2-INFRA-016) — prod environment composition.
 # Combines the nine existing modules (network, security_group, postgres,
 # redis, oss, kms, bastion, compute, loadbalancer). Module sources are
-# provided by the core team; values come from terraform.tfvars.example.
+# local stubs under modules/<name> (STUB: production modules not yet
+# connected); values come from terraform.tfvars.example.
 # State file for this env is kept separate: terraform-prod.tfstate.
 
 terraform {
@@ -32,6 +33,11 @@ variable "env" {
 variable "vpc_cidr" {
   type    = string
   default = "10.40.0.0/16"
+}
+
+variable "availability_zones" {
+  type    = list(string)
+  default = ["fictional-az-a", "fictional-az-b"]
 }
 
 variable "db_instance" {
@@ -125,15 +131,21 @@ module "postgres" {
   ha                  = var.db_ha
   deletion_protection = var.deletion_protection
   backup_retention    = var.backup_retention_days
+  availability_zones  = var.availability_zones
+  log_retention_days  = var.log_retention_days
+  alert_enabled       = var.alert_enabled
+  alert_target        = var.alert_target
   vpc_id              = module.network.vpc_id
 }
 
 module "redis" {
-  source   = "../../modules/redis"
-  prefix   = var.prefix
-  env      = var.env
-  replicas = var.redis_replicas
-  vpc_id   = module.network.vpc_id
+  source             = "../../modules/redis"
+  prefix             = var.prefix
+  env                = var.env
+  replicas           = var.redis_replicas
+  availability_zones = var.availability_zones
+  log_retention_days = var.log_retention_days
+  vpc_id             = module.network.vpc_id
 }
 
 module "oss" {
@@ -157,19 +169,26 @@ module "bastion" {
 }
 
 module "compute" {
-  source     = "../../modules/compute"
-  prefix     = var.prefix
-  env        = var.env
-  node_count = var.node_count
-  vpc_id     = module.network.vpc_id
+  source             = "../../modules/compute"
+  prefix             = var.prefix
+  env                = var.env
+  node_count         = var.node_count
+  availability_zones = var.availability_zones
+  log_retention_days = var.log_retention_days
+  alert_enabled      = var.alert_enabled
+  alert_target       = var.alert_target
+  vpc_id             = module.network.vpc_id
 }
 
 module "loadbalancer" {
-  source      = "../../modules/loadbalancer"
-  prefix      = var.prefix
-  env         = var.env
-  node_count  = var.node_count
-  public_access = var.public_access
+  source             = "../../modules/loadbalancer"
+  prefix             = var.prefix
+  env                = var.env
+  node_count         = var.node_count
+  availability_zones = var.availability_zones
+  alert_enabled      = var.alert_enabled
+  alert_target       = var.alert_target
+  public_access      = var.public_access
 }
 
 output "vpc_cidr" {

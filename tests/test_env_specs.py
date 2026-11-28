@@ -74,9 +74,16 @@ def test_ac2_diff_table_values_match_task():
 
 # --- AC 3: prod deletion_protection=false fails ---------------------------
 
+def _copy_env_with_modules(tmp_path, env):
+    """Copy one env dir plus modules/ so ../../modules resolves."""
+    shutil.copytree(ROOT / "modules", tmp_path / "modules")
+    env_copy = tmp_path / "envs" / env
+    shutil.copytree(ROOT / "envs" / env, env_copy)
+    return env_copy
+
+
 def test_ac3_prod_deletion_protection_false_fails(tmp_path):
-    prod_copy = tmp_path / "prod"
-    shutil.copytree(ROOT / "envs" / "prod", prod_copy)
+    prod_copy = _copy_env_with_modules(tmp_path, "prod")
     tfvars = prod_copy / "terraform.tfvars.example"
     text = tfvars.read_text(encoding="utf-8")
     assert "deletion_protection   = true" in text
@@ -219,8 +226,7 @@ def test_tfvars_mismatched_backup_fails_validate(tmp_path):
 
 
 def test_tfvars_missing_key_fails(tmp_path):
-    dev_copy = tmp_path / "dev"
-    shutil.copytree(ROOT / "envs" / "dev", dev_copy)
+    dev_copy = _copy_env_with_modules(tmp_path, "dev")
     tfvars = dev_copy / "terraform.tfvars.example"
     lines = [l for l in tfvars.read_text(encoding="utf-8").splitlines()
              if not l.startswith("backup_retention_days")]
@@ -231,8 +237,7 @@ def test_tfvars_missing_key_fails(tmp_path):
 
 
 def test_tfvars_unknown_key_fails(tmp_path):
-    dev_copy = tmp_path / "dev"
-    shutil.copytree(ROOT / "envs" / "dev", dev_copy)
+    dev_copy = _copy_env_with_modules(tmp_path, "dev")
     tfvars = dev_copy / "terraform.tfvars.example"
     tfvars.write_text(
         tfvars.read_text(encoding="utf-8") + "surprise_key = true\n",

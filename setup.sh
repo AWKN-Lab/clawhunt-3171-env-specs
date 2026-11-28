@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # #3171 sample: one-command self-test (setup.sh)
 #
-# Steps: 1/4 pytest; 2/4 mutation self-proof; 3/4 env guard check;
-# 4/4 MANIFEST check.
+# Steps: 1/5 pytest; 2/5 mutation self-proof; 3/5 env guard check;
+# 4/5 hard gate; 5/5 MANIFEST check.
 # Any failing step exits non-zero. venv is created inside the repo
 # (home directory), never under /tmp.
 set -u
@@ -48,16 +48,19 @@ if [ -z "$TEST_PY" ]; then
 fi
 [ -n "$TEST_PY" ] || { echo "SELFTEST: FAIL (no test interpreter with pytest)"; exit 1; }
 
-echo "== 1/4 pytest =="
+echo "== 1/5 pytest =="
 "$TEST_PY" -m pytest -q tests/ || { echo "SELFTEST: FAIL (pytest)"; exit 1; }
 
-echo "== 2/4 mutation check =="
+echo "== 2/5 mutation check =="
 "$TEST_PY" scripts/mutation_check.py || { echo "SELFTEST: FAIL (mutation check)"; exit 1; }
 
-echo "== 3/4 env guard check =="
+echo "== 3/5 env guard check =="
 "$TEST_PY" scripts/check_envs.py || { echo "SELFTEST: FAIL (env check)"; exit 1; }
 
-echo "== 4/4 MANIFEST check =="
+echo "== 4/5 hard gate =="
+"$TEST_PY" scripts/hard_gate.py || { echo "SELFTEST: FAIL (hard gate)"; exit 1; }
+
+echo "== 5/5 MANIFEST check =="
 [ -f MANIFEST ] || { echo "SELFTEST: FAIL (MANIFEST missing)"; exit 1; }
 (cd "$(pwd)" && sha256sum -c MANIFEST) || { echo "SELFTEST: FAIL (MANIFEST mismatch)"; exit 1; }
 

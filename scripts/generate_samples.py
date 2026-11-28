@@ -33,7 +33,8 @@ def main() -> int:
         write(f"validate-{env}.txt", lines + [f"exit_code={0 if ok else 1}"])
     # AC 3 negative sample: prod with deletion_protection=false must fail.
     with tempfile.TemporaryDirectory() as tmp:
-        prod_copy = Path(tmp) / "prod"
+        shutil.copytree(ROOT / "modules", Path(tmp) / "modules")
+        prod_copy = Path(tmp) / "envs" / "prod"
         shutil.copytree(ROOT / "envs" / "prod", prod_copy)
         tfvars = prod_copy / "terraform.tfvars.example"
         text = tfvars.read_text(encoding="utf-8")

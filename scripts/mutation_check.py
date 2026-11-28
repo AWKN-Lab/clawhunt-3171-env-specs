@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Mutation self-proof for ClawHunt #3171 (S2-INFRA-016).
 
-Eight mutations; each must be caught by the check that owns it.
+Twelve mutations; each must be caught by the check that owns it.
 A mutation that slips through fails the run — this proves the guard
-is not vacuously green. The real specs are never modified: every
-mutation runs on a deep copy.
+is not vacuously green. M1-M8 mutate a deep copy of the specs; M9-M12
+mutate a throwaway copy of the real env files (the real files are
+never modified).
 """
 
 from __future__ import annotations
@@ -23,6 +24,15 @@ from src.env_specs import (  # noqa: E402
     check_spec_values,
     validate_prod_rules,
 )
+from src.validate import (  # noqa: E402
+    check_real_cidrs,
+    validate_tf_file,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hard_gate import run_hard_gate  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def mutated(**changes) -> dict:
@@ -62,11 +72,82 @@ MUTATIONS = [
 ]
 
 
+def _copy_envs(tmp: Path) -> Path:
+    """Throwaway copy of the real env files for M9-M12."""
+    import shutil
+
+    root = tmp / "root"
+    shutil.copytree(ROOT / "envs", root / "envs")
+    shutil.copytree(ROOT / "modules", root / "modules")
+    return root
+
+
+def _file_mutations() -> list:
+    """M9-M12: mutate a real-file copy, return (id, desc, problems)."""
+    import re
+    import tempfile
+
+    out = []
+    # M9: delete the check block from the real prod main.tf.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_envs(Path(tmp))
+        main_tf = root / "envs" / "prod" / "main.tf"
+        text = main_tf.read_text(encoding="utf-8")
+        start = text.index('check "prod_deletion_protection"')
+        end = text.index("\n}\n", start) + 3
+        main_tf.write_text(text[:start] + text[end:], encoding="utf-8")
+        out.append(("M9", "check block deleted from real prod main.tf",
+                    run_hard_gate(root)))
+    # M10: rename the prod env in the real prod tfvars.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_envs(Path(tmp))
+        tfvars = root / "envs" / "prod" / "terraform.tfvars.example"
+        tfvars.write_text(
+            tfvars.read_text(encoding="utf-8").replace(
+                'env                   = "prod"',
+                'env                   = "production"'),
+            encoding="utf-8")
+        out.append(("M10", "prod env renamed to production in real tfvars",
+                    run_hard_gate(root)))
+    # M11: drop availability_zones from the real prod compute call.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_envs(Path(tmp))
+        main_tf = root / "envs" / "prod" / "main.tf"
+        text = main_tf.read_text(encoding="utf-8")
+        # Remove one single-spaced occurrence (the redis call; the
+        # postgres call uses wider alignment so it is untouched). Any
+        # single dropped arg must make the module-arg check fail.
+        assert "availability_zones = var.availability_zones" in text
+        text = text.replace(
+            "  availability_zones = var.availability_zones\n", "", 1)
+        main_tf.write_text(text, encoding="utf-8")
+        out.append(("M11", "availability_zones dropped from a module call",
+                    validate_tf_file(main_tf)))
+    # M12: overlap the real test VPC CIDR with dev in the real tfvars.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_envs(Path(tmp))
+        tfvars = root / "envs" / "test" / "terraform.tfvars.example"
+        tfvars.write_text(
+            tfvars.read_text(encoding="utf-8").replace(
+                'vpc_cidr              = "10.30.0.0/16"',
+                'vpc_cidr              = "10.20.0.0/16"'),
+            encoding="utf-8")
+        out.append(("M12", "test VPC overlaps dev in real tfvars",
+                    check_real_cidrs(root)))
+    return out
+
+
 def main() -> int:
     caught = 0
     for mid, desc, check, changes in MUTATIONS:
         specs = mutated(**changes)
         problems = check(specs)
+        if problems:
+            print(f"{mid} CAUGHT: {desc} -> {problems[0]}")
+            caught += 1
+        else:
+            print(f"{mid} MISSED: {desc} (guard stayed green — FAIL)")
+    for mid, desc, problems in _file_mutations():
         if problems:
             print(f"{mid} CAUGHT: {desc} -> {problems[0]}")
             caught += 1
@@ -82,8 +163,10 @@ def main() -> int:
     if baseline:
         print(f"BASELINE FAIL: unmutated specs have problems: {baseline}")
         return 1
-    print(f"MUTATION CHECK: {'PASS' if caught == 8 else 'FAIL'} {caught}/8")
-    return 0 if caught == 8 else 1
+    total = len(MUTATIONS) + 4
+    print(f"MUTATION CHECK: {'PASS' if caught == total else 'FAIL'} "
+          f"{caught}/{total}")
+    return 0 if caught == total else 1
 
 
 if __name__ == "__main__":

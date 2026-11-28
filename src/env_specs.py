@@ -223,6 +223,6 @@ def check_spec_values(specs: dict | None = None) -> list[str]:
         problems.append("RAM sub-accounts must differ per env")
     if len({specs[e]["state_file"] for e in ENVS}) != 3:
         problems.append("state files must differ per env")
-    if SPECS["prod"]["azs"] and len(SPECS["prod"]["azs"]) < 2:
+    if specs["prod"].get("azs") is not None and len(specs["prod"]["azs"]) < 2:
         problems.append("prod nodes must span 2 availability zones")
     return problems

@@ -6,4 +6,8 @@ M5 CAUGHT: prod log retention 30d instead of 180d -> prod log_retention_days: ex
 M6 CAUGHT: prod nodes 1 instead of 2 -> prod nodes: expected 2, got 1
 M7 CAUGHT: dev alert enabled instead of off -> dev alert must be off
 M8 CAUGHT: prod redis single replica instead of HA -> prod redis_replicas: expected 2, got 1
-MUTATION CHECK: PASS 8/8
+M9 CAUGHT: check block deleted from real prod main.tf -> /tmp/tmpzw7fyjce/root/envs/prod/main.tf: check block deleted
+M10 CAUGHT: prod env renamed to production in real tfvars -> /tmp/tmps08fm150/root/envs/prod/terraform.tfvars.example: env='production', expected 'prod' (renaming the env must not bypass prod rules)
+M11 CAUGHT: availability_zones dropped from a module call -> /tmp/tmpkmgitmik/root/envs/prod/main.tf: module "redis" is missing arguments: availability_zones
+M12 CAUGHT: test VPC overlaps dev in real tfvars -> dev 10.20.0.0/16 overlaps test 10.20.0.0/16 (real tfvars)
+MUTATION CHECK: PASS 12/12

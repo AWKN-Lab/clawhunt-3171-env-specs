@@ -10,6 +10,7 @@ deletion_protection   = true
 public_access         = false
 backup_retention_days = 7
 redis_replicas        = 1
+availability_zones    = ["fictional-az-a"]
 node_count            = 1
 log_retention_days    = 7
 alert_enabled         = false

@@ -9,6 +9,10 @@ Checks, all against src.env_specs.SPECS and the env files on disk:
   4. spec values match the task description (AC 2 numbers)
   5. spec-difference table covers exactly the 6 required items (AC 2)
   6. each env validates (terraform validate equivalent, AC 1)
+  7. hard gate on the real files: prod rules hold in tfvars AND variable
+     defaults AND the check block; env/variable rename cannot bypass (M10)
+  8. CIDR overlap and resource names checked against the real tfvars
+     files and the real .tf name templates, not only Python constants (M12)
 
 Prints "ENV CHECK: PASS" and exits 0, or lists violations and exits 1.
 Negative control: scripts/mutation_check.py proves each check can go red.
@@ -31,7 +35,14 @@ from src.env_specs import (  # noqa: E402
     spec_diff_rows,
     validate_prod_rules,
 )
-from src.validate import validate_env  # noqa: E402
+from src.validate import (  # noqa: E402
+    check_real_cidrs,
+    check_real_names,
+    validate_env,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hard_gate import run_hard_gate  # noqa: E402
 
 
 def run_checks(root: Path | None = None) -> list[str]:
@@ -49,6 +60,9 @@ def run_checks(root: Path | None = None) -> list[str]:
         ok, lines = validate_env(root / "envs" / env)
         if not ok:
             problems.append(f"validate {env}: " + "; ".join(lines[1:]))
+    problems += [f"hard-gate: {p}" for p in run_hard_gate(root)]
+    problems += [f"real-cidr: {p}" for p in check_real_cidrs(root)]
+    problems += [f"real-name: {p}" for p in check_real_names(root)]
     return problems
 
 
@@ -59,8 +73,9 @@ def main() -> int:
         for p in problems:
             print(f"  - {p}")
         return 1
-    print("ENV CHECK: PASS (6 checks: cidr disjoint, names, prod rules, "
-          "spec values, diff-table 6 items, 3 envs validate)")
+    print("ENV CHECK: PASS (8 checks: cidr disjoint, names, prod rules, "
+          "spec values, diff-table 6 items, 3 envs validate, hard gate, "
+          "real tfvars CIDR/names)")
     return 0
 
 

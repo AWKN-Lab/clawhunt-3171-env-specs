@@ -1,0 +1,6 @@
+Terraform v1.5.7
+command: terraform init -backend=false && terraform validate
+env: prod
+Success! The configuration is valid.
+
+exit_code=0

@@ -14,6 +14,13 @@ tfvars-vs-spec-table agreement):
 - every tfvars key is a declared variable, and every required key present
 - tfvars values agree with src.env_specs.SPECS for that env
 - prod rules: deletion_protection=true, public_access=false
+- every module source resolves to a local modules/<name> stub dir with
+  variables.tf / outputs.tf / main.tf (M9)
+- prod cross-AZ, log retention and alert inputs are actually passed into
+  the postgres / redis / compute / loadbalancer module calls (M11)
+- CIDR overlap and resource names are checked against the real tfvars
+  files and the real .tf resource-name templates, not only the Python
+  constants (M12; see check_real_cidrs / check_real_names)
 
 Run:  python3 -m src.validate envs/dev envs/test envs/prod
 Exit 0 prints "Success! The configuration is valid." per env.
@@ -29,8 +36,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.env_specs import (  # noqa: E402
     ENVS,
+    RESOURCE_NAMES,
     SPECS,
     check_cidr_overlap,
+    check_resource_name,
     validate_prod_rules,
 )
 
@@ -56,6 +65,7 @@ REQUIRED_TFVARS_KEYS = [
     "public_access",
     "backup_retention_days",
     "redis_replicas",
+    "availability_zones",
     "node_count",
     "log_retention_days",
     "alert_enabled",
@@ -72,6 +82,7 @@ TFVARS_SPEC_KEYS = {
     "public_access": "public_access",
     "backup_retention_days": "backup_retention_days",
     "redis_replicas": "redis_replicas",
+    "availability_zones": "azs",
     "node_count": "nodes",
     "log_retention_days": "log_retention_days",
     "ram_account": "ram_account",
@@ -131,6 +142,159 @@ def declared_modules(text: str) -> set[str]:
     return set(re.findall(r'module\s+"([A-Za-z0-9_]+)"', text))
 
 
+# Module calls that must actually receive the prod cross-AZ / log / alert
+# inputs (M11). Values are the argument names, not the values themselves.
+MODULE_REQUIRED_ARGS = {
+    "postgres": {"availability_zones", "log_retention_days",
+                 "alert_enabled", "alert_target"},
+    "redis": {"availability_zones", "log_retention_days"},
+    "compute": {"availability_zones", "log_retention_days",
+                "alert_enabled", "alert_target"},
+    "loadbalancer": {"availability_zones", "alert_enabled", "alert_target"},
+}
+
+
+def module_block_args(text: str, module: str) -> set[str]:
+    """Argument names passed in one module "<name>" { ... } block."""
+    m = re.search(
+        r'module\s+"' + re.escape(module) + r'"\s*\{(.*?)\n\}',
+        text, re.DOTALL)
+    if not m:
+        return set()
+    return set(re.findall(r"^\s*([A-Za-z0-9_]+)\s*=", m.group(1), re.MULTILINE))
+
+
+def check_module_args(text: str) -> list[str]:
+    """M11: required cross-AZ / log / alert args must be in the calls."""
+    errors = []
+    for module, required in MODULE_REQUIRED_ARGS.items():
+        given = module_block_args(text, module)
+        missing = sorted(required - given)
+        if missing:
+            errors.append(
+                f'module "{module}" is missing arguments: '
+                + ", ".join(missing))
+    return errors
+
+
+def parse_variable_defaults(text: str) -> dict:
+    """variable "name" { ... default = <value> } -> {name: value}.
+
+    Values parsed: strings, bools, numbers, string lists. Blocks without
+    a default are skipped. Used by the hard gate (M10), which must read
+    the real defaults instead of trusting the tfvars alone.
+    """
+    defaults: dict = {}
+    for m in re.finditer(
+            r'variable\s+"([A-Za-z0-9_]+)"\s*\{(.*?)\n\}',
+            text, re.DOTALL):
+        name, body = m.group(1), m.group(2)
+        dm = re.search(r"^\s*default\s*=\s*(.+?)\s*$", body, re.MULTILINE)
+        if not dm:
+            continue
+        val = dm.group(1).strip()
+        if val.startswith('"') and val.endswith('"'):
+            defaults[name] = val[1:-1]
+        elif val == "true":
+            defaults[name] = True
+        elif val == "false":
+            defaults[name] = False
+        elif val.startswith("["):
+            defaults[name] = re.findall(r'"([^"]*)"', val)
+        elif re.fullmatch(r"-?\d+", val):
+            defaults[name] = int(val)
+        else:
+            defaults[name] = val
+    return defaults
+
+
+def check_real_cidrs(root: Path) -> list[str]:
+    """M12: overlap check on the real tfvars vpc_cidr values (not SPECS)."""
+    import ipaddress
+
+    cidrs: dict[str, str] = {}
+    problems = []
+    for env in ENVS:
+        tfvars = root / "envs" / env / "terraform.tfvars.example"
+        if not tfvars.exists():
+            problems.append(f"missing {tfvars}")
+            continue
+        try:
+            cidrs[env] = parse_tfvars(tfvars)["vpc_cidr"]
+        except (ValueError, KeyError) as exc:
+            problems.append(f"{tfvars}: {exc}")
+    envs = sorted(cidrs)
+    for i in range(len(envs)):
+        for j in range(i + 1, len(envs)):
+            a, b = envs[i], envs[j]
+            try:
+                if ipaddress.ip_network(cidrs[a], strict=True).overlaps(
+                        ipaddress.ip_network(cidrs[b], strict=True)):
+                    problems.append(
+                        f"{a} {cidrs[a]} overlaps {b} {cidrs[b]} "
+                        "(real tfvars)")
+            except ValueError as exc:
+                problems.append(f"bad CIDR in real tfvars: {exc}")
+    return problems
+
+
+def check_real_names(root: Path) -> list[str]:
+    """M12: name check on the real tfvars prefix/env and the real .tf
+    resource-name templates (output "resource_names" block)."""
+    problems = []
+    for env in ENVS:
+        tfvars = root / "envs" / env / "terraform.tfvars.example"
+        main_tf = root / "envs" / env / "main.tf"
+        if not tfvars.exists() or not main_tf.exists():
+            problems.append(f"missing {tfvars} or {main_tf}")
+            continue
+        try:
+            values = parse_tfvars(tfvars)
+        except ValueError as exc:
+            problems.append(f"{tfvars}: {exc}")
+            continue
+        prefix, env_value = values.get("prefix"), values.get("env")
+        if env_value != env:
+            problems.append(
+                f"{tfvars}: env={env_value!r}, expected {env!r}")
+        if not isinstance(prefix, str) or not prefix:
+            problems.append(f"{tfvars}: bad prefix {prefix!r}")
+            continue
+        for res in RESOURCE_NAMES:
+            if not check_resource_name(f"{prefix}-{env}-{res}", env, prefix):
+                problems.append(
+                    f"bad real resource name: {prefix}-{env}-{res}")
+        # The .tf template itself must build names from var.prefix/var.env.
+        text = main_tf.read_text(encoding="utf-8")
+        m = re.search(
+            r'output\s+"resource_names"\s*\{(.*?)\n\}', text, re.DOTALL)
+        if not m:
+            problems.append(f"{main_tf}: missing output resource_names")
+            continue
+        templates = re.findall(
+            r'"\$\{var\.prefix\}-\$\{var\.env\}-([^"$]+)"', m.group(1))
+        if not templates:
+            problems.append(
+                f"{main_tf}: resource_names must use "
+                "${var.prefix}-${var.env}-<name> templates")
+        for suffix in templates:
+            if not check_resource_name(f"{prefix}-{env}-{suffix}",
+                                       env, prefix):
+                problems.append(
+                    f"{main_tf}: bad resource-name template suffix: "
+                    f"{suffix!r}")
+        defaults = parse_variable_defaults(text)
+        if defaults.get("prefix") != prefix:
+            problems.append(
+                f"{main_tf}: prefix default {defaults.get('prefix')!r} "
+                f"disagrees with real tfvars prefix {prefix!r}")
+        if defaults.get("env") != env:
+            problems.append(
+                f"{main_tf}: env default {defaults.get('env')!r}, "
+                f"expected {env!r}")
+    return problems
+
+
 def parse_tfvars(path: Path) -> dict:
     """Minimal tfvars parser: strings, numbers, bools, string lists."""
     values: dict = {}
@@ -170,6 +334,7 @@ def validate_tf_file(path: Path) -> list[str]:
     unknown = referenced_variables(text) - declared_variables(text)
     if unknown:
         errors.append(f"{path}: undeclared variables referenced: {', '.join(sorted(unknown))}")
+    errors += [f"{path}: {e}" for e in check_module_args(text)]
     return errors
 
 
@@ -187,6 +352,22 @@ def validate_env(env_dir: Path) -> tuple[bool, list[str]]:
     if not tfvars.exists():
         return False, lines + [f"Error: missing {tfvars}"]
     errors += validate_tf_file(main_tf)
+    # M9: every module source must resolve to a local stub dir with all
+    # three stub files (variables.tf / outputs.tf / main.tf).
+    main_text = main_tf.read_text(encoding="utf-8")
+    for mod in declared_modules(main_text):
+        src = re.search(
+            r'module\s+"' + re.escape(mod) + r'"\s*\{[^}]*?source\s*=\s*"([^"]+)"',
+            main_text, re.DOTALL)
+        if not src:
+            errors.append(f"{main_tf}: module \"{mod}\" has no source")
+            continue
+        mod_dir = (env_dir / src.group(1)).resolve()
+        for stub_file in ("variables.tf", "outputs.tf", "main.tf"):
+            if not (mod_dir / stub_file).is_file():
+                errors.append(
+                    f"{main_tf}: module \"{mod}\" stub missing: "
+                    f"{mod_dir / stub_file}")
     try:
         values = parse_tfvars(tfvars)
     except ValueError as exc:
@@ -216,6 +397,16 @@ def validate_env(env_dir: Path) -> tuple[bool, list[str]]:
          "public_access": values.get("public_access")},
         env,
     )
+    if env == "prod":
+        azs = values.get("availability_zones") or []
+        if len(azs) < 2:
+            errors.append(
+                f"{tfvars}: prod needs at least 2 availability_zones, "
+                f"got {azs!r}")
+        if isinstance(values.get("node_count"), int) and values["node_count"] > len(azs):
+            errors.append(
+                f"{tfvars}: prod node_count {values['node_count']} exceeds "
+                f"availability zone count {len(azs)}")
     if errors:
         lines.append("Error: configuration is not valid:")
         lines += [f"  - {e}" for e in errors]

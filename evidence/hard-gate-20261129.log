@@ -1,0 +1,1 @@
+HARD GATE: PASS (prod rules enforced on real tfvars + variable defaults + check block; env/variable rename cannot bypass)

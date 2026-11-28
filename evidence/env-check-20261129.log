@@ -1,1 +1,1 @@
-ENV CHECK: PASS (6 checks: cidr disjoint, names, prod rules, spec values, diff-table 6 items, 3 envs validate)
+ENV CHECK: PASS (8 checks: cidr disjoint, names, prod rules, spec values, diff-table 6 items, 3 envs validate, hard gate, real tfvars CIDR/names)
