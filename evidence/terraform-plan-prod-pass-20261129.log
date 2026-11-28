@@ -1,0 +1,31 @@
+Terraform v1.5.7 — terraform plan (read-only, no apply)
+command: terraform init && terraform plan -input=false -var-file=terraform.tfvars.example
+env: prod (clean tfvars)
+
+init exit_code=0
+      + input  = {
+          + env           = "prod"
+          + prefix        = "msp"
+          + public_access = false
+          + vpc_id        = "msp-prod-vpc"
+        }
+      + output = (known after apply)
+    }
+Plan: 9 to add, 0 to change, 0 to destroy.
+Changes to Outputs:
+  + resource_names = [
+      + "msp-prod-vpc",
+      + "msp-prod-postgres",
+      + "msp-prod-redis",
+      + "msp-prod-compute",
+      + "msp-prod-loadbalancer",
+      + "msp-prod-oss",
+      + "msp-prod-kms",
+      + "msp-prod-bastion",
+      + "msp-prod-security-group",
+    ]
+  + vpc_cidr       = "10.40.0.0/16"
+─────────────────────────────────────────────────────────────────────────────
+Note: You didn't use the -out option to save this plan, so Terraform can't
+guarantee to take exactly these actions if you run "terraform apply" now.
+plan exit_code=0

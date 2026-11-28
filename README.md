@@ -13,7 +13,12 @@ ClawHunt #3171（S2-INFRA-016）样品仓：会员空间平台开发、测试、
   main.tf，真实变量声明与输出，明确标注为桩；生产模块尚未接入）。
 - `scripts/hard_gate.py`：硬门禁（M10）。Terraform check 块失败只产生警告，
   本脚本在 prod 规则违规时以非零退出码失败；直接读三份真实 tfvars 与
-  main.tf 变量默认值、check 块，改 env 名或改变量名绕不过。
+  main.tf 变量默认值、check 块，改 env 名或改变量名绕不过。M17 再加
+  Terraform 原生 precondition：prod 输出块的三条 precondition（环境身份、
+  删除保护、公网开关）与 postgres / security_group / loadbalancer 桩资源
+  的 lifecycle precondition，硬门禁读 precondition 原文核对；真实
+  `terraform plan` 负控见 evidence/terraform-plan-prod-precondition-fail-20261129.log
+  （反例 plan 退出码非零，无 apply）。
 - `docs/specs-diff.md`：规格差异表（数据库、Redis、节点数、备份、日志、告警 6 项）
   与验收原文逐字引用。
 - `src/env_specs.py`：三环境规格唯一事实源（网段、规格、备份、日志、告警、命名规则）。
@@ -23,8 +28,10 @@ ClawHunt #3171（S2-INFRA-016）样品仓：会员空间平台开发、测试、
   校验、硬门禁、真实 tfvars 的 CIDR 与命名）。
 - `data/sample_outputs/terraform-validate-{dev,test,prod}.txt`：真实
   `terraform validate` 输出（Terraform v1.5.7，三环境均通过）。
-- `scripts/mutation_check.py`：变异自证（8 个变异均须被对应检查抓住）。
+- `scripts/mutation_check.py`：变异自证（14 个变异均须被对应检查抓住）。
 - `scripts/generate_samples.py`：生成 `data/sample_outputs/` 里的校验输出原文。
+- MANIFEST：校验除 setup 输出日志外的全部文件；setup 输出日志（evidence/setup-*.log）
+  每次运行都会重写，不列入 MANIFEST，否则重复运行哈希漂移（M19）。
 - `tests/test_env_specs.py`：pytest 测试，含 4 条验收标准测试与边界测试。
 
 ## 一键复跑

@@ -208,6 +208,29 @@ def parse_variable_defaults(text: str) -> dict:
     return defaults
 
 
+def check_real_azs(root: Path) -> list[str]:
+    """M18: availability zones must be unique in the real tfvars
+    (length-only checks let a duplicated zone through)."""
+    problems = []
+    for env in ENVS:
+        tfvars = root / "envs" / env / "terraform.tfvars.example"
+        if not tfvars.exists():
+            problems.append(f"missing {tfvars}")
+            continue
+        try:
+            azs = parse_tfvars(tfvars).get("availability_zones") or []
+        except ValueError as exc:
+            problems.append(f"{tfvars}: {exc}")
+            continue
+        if not isinstance(azs, list):
+            problems.append(f"{tfvars}: availability_zones is not a list: {azs!r}")
+        elif len(set(azs)) != len(azs):
+            problems.append(
+                f"{tfvars}: duplicate availability_zones: {azs!r} "
+                "(real tfvars)")
+    return problems
+
+
 def check_real_cidrs(root: Path) -> list[str]:
     """M12: overlap check on the real tfvars vpc_cidr values (not SPECS)."""
     import ipaddress
@@ -407,6 +430,13 @@ def validate_env(env_dir: Path) -> tuple[bool, list[str]]:
             errors.append(
                 f"{tfvars}: prod node_count {values['node_count']} exceeds "
                 f"availability zone count {len(azs)}")
+    # M18: availability zones must be unique, in every env — checking
+    # only the list length lets a duplicated zone (e.g. prod with
+    # ["fictional-az-a", "fictional-az-a"]) pass as "2 zones".
+    azs = values.get("availability_zones")
+    if isinstance(azs, list) and len(set(azs)) != len(azs):
+        errors.append(
+            f"{tfvars}: duplicate availability_zones: {azs!r}")
     if errors:
         lines.append("Error: configuration is not valid:")
         lines += [f"  - {e}" for e in errors]

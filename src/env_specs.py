@@ -225,4 +225,10 @@ def check_spec_values(specs: dict | None = None) -> list[str]:
         problems.append("state files must differ per env")
     if specs["prod"].get("azs") is not None and len(specs["prod"]["azs"]) < 2:
         problems.append("prod nodes must span 2 availability zones")
+    # M18: availability zones must be unique per env — a length-only
+    # check lets ["fictional-az-a", "fictional-az-a"] pass as 2 zones.
+    for env in ENVS:
+        azs = specs[env].get("azs")
+        if isinstance(azs, list) and len(set(azs)) != len(azs):
+            problems.append(f"{env} availability_zones has duplicates: {azs!r}")
     return problems

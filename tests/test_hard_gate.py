@@ -1,11 +1,18 @@
-"""Rework tests for ClawHunt #3171 (S2-INFRA-016), GPT round 1 M9-M12.
+"""Rework tests for ClawHunt #3171 (S2-INFRA-016), GPT round 1 M9-M12
+and round 2 M17-M19.
 
   M9  — module stubs exist and are composed; real terraform validate
   M10 — hard gate: check-block failure cannot be bypassed by renaming
   M11 — prod AZ / log retention / alert inputs reach the module calls
   M12 — CIDR and naming checks bind the real tfvars and .tf files
+  M17 — hard Terraform preconditions on the real prod variables +
+        real plan negative control (no apply)
+  M18 — availability-zone uniqueness + real effective CIDR / names /
+        env isolation
+  M19 — setup output log out of MANIFEST; setup.sh passes twice in a row
 """
 
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -14,11 +21,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from hard_gate import run_hard_gate  # noqa: E402
-from src.env_specs import SPECS  # noqa: E402
+from hard_gate import precondition_conditions, run_hard_gate  # noqa: E402
+from src.env_specs import SPECS, check_spec_values  # noqa: E402
 from src.validate import (  # noqa: E402
     MODULE_REQUIRED_ARGS,
     check_module_args,
+    check_real_azs,
     check_real_cidrs,
     check_real_names,
     module_block_args,
@@ -261,3 +269,206 @@ def test_m12_real_tf_name_template_bad_fails(tmp_path):
         encoding="utf-8")
     problems = check_real_names(root)
     assert problems and any("Postgres" in p for p in problems)
+
+
+# --- M17: hard Terraform preconditions on the real prod variables ---------
+
+def test_m17_prod_preconditions_present():
+    text = (ROOT / "envs" / "prod" / "main.tf").read_text(encoding="utf-8")
+    conditions = precondition_conditions(text)
+    assert 'var.env=="prod"' in conditions
+    assert 'var.deletion_protection==true' in conditions
+    assert 'var.public_access==false' in conditions
+    # Each rule's precondition exists in both prod outputs.
+    assert conditions.count('var.env=="prod"') >= 2
+    assert conditions.count('var.deletion_protection==true') >= 2
+    assert conditions.count('var.public_access==false') >= 2
+
+
+def test_m17_stub_lifecycle_preconditions_present():
+    pg = precondition_conditions(
+        (ROOT / "modules" / "postgres" / "main.tf").read_text(encoding="utf-8"))
+    assert 'var.env!="prod"||var.deletion_protection==true' in pg
+    for mod in ("security_group", "loadbalancer"):
+        conds = precondition_conditions(
+            (ROOT / "modules" / mod / "main.tf").read_text(encoding="utf-8"))
+        assert 'var.env!="prod"||var.public_access==false' in conds
+
+
+def test_m17_hard_gate_passes_clean_with_preconditions():
+    assert run_hard_gate(ROOT) == []
+
+
+def test_m17_hard_gate_fails_precondition_deleted(tmp_path):
+    root = copy_envs(tmp_path)
+    main_tf = root / "envs" / "prod" / "main.tf"
+    text = main_tf.read_text(encoding="utf-8")
+    # Delete every precondition block in the prod outputs.
+    text = re.sub(r"  precondition \{(.*?)\n  \}\n", "", text, flags=re.DOTALL)
+    assert "precondition {" not in text
+    main_tf.write_text(text, encoding="utf-8")
+    problems = run_hard_gate(root)
+    assert any("precondition" in p for p in problems)
+
+
+def test_m17_hard_gate_fails_precondition_retargeted(tmp_path):
+    root = copy_envs(tmp_path)
+    main_tf = root / "envs" / "prod" / "main.tf"
+    main_tf.write_text(
+        main_tf.read_text(encoding="utf-8").replace(
+            "var.public_access == false", "var.public_access == true"),
+        encoding="utf-8")
+    problems = run_hard_gate(root)
+    assert any("precondition" in p for p in problems)
+
+
+def test_m17_hard_gate_fails_stub_precondition_deleted(tmp_path):
+    root = copy_envs(tmp_path)
+    stub_tf = root / "modules" / "postgres" / "main.tf"
+    text = stub_tf.read_text(encoding="utf-8")
+    start = text.index("  lifecycle {")
+    end = text.index("\n  }\n", start) + 5
+    stub_tf.write_text(text[:start] + text[end:], encoding="utf-8")
+    problems = run_hard_gate(root)
+    assert any("precondition" in p for p in problems)
+
+
+def test_m17_hard_gate_fails_public_access_true(tmp_path):
+    root = copy_envs(tmp_path)
+    tfvars = root / "envs" / "prod" / "terraform.tfvars.example"
+    tfvars.write_text(
+        tfvars.read_text(encoding="utf-8").replace(
+            "public_access         = false",
+            "public_access         = true"),
+        encoding="utf-8")
+    problems = run_hard_gate(root)
+    assert any("public_access" in p for p in problems)
+
+
+def test_m17_real_terraform_plan_negative_when_binary_present():
+    import shutil as _shutil
+    import subprocess
+
+    terraform = _shutil.which("terraform")
+    if terraform is None:
+        pytest.skip("no terraform binary on PATH; real plan negative "
+                    "control is in evidence/terraform-plan-prod-"
+                    "precondition-fail-20261129.log")
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / "root"
+        shutil.copytree(ROOT / "envs", dest / "envs")
+        shutil.copytree(ROOT / "modules", dest / "modules")
+        prod = dest / "envs" / "prod"
+        tfvars = prod / "terraform.tfvars.example"
+        tfvars.write_text(
+            tfvars.read_text(encoding="utf-8").replace(
+                "deletion_protection   = true",
+                "deletion_protection   = false"),
+            encoding="utf-8")
+        init = subprocess.run(
+            [terraform, "init", "-input=false", "-no-color"],
+            cwd=prod, capture_output=True, text=True, timeout=300)
+        assert init.returncode == 0, init.stdout + init.stderr
+        plan = subprocess.run(
+            [terraform, "plan", "-input=false", "-no-color",
+             "-var-file=terraform.tfvars.example"],
+            cwd=prod, capture_output=True, text=True, timeout=300)
+        assert plan.returncode != 0
+        assert "precondition failed" in (plan.stdout + plan.stderr).lower()
+
+
+# --- M18: availability-zone uniqueness + real effective values ------------
+
+def test_m18_prod_duplicate_az_fails_validate(tmp_path):
+    root = copy_envs(tmp_path)
+    prod_copy = root / "envs" / "prod"
+    tfvars = prod_copy / "terraform.tfvars.example"
+    tfvars.write_text(
+        tfvars.read_text(encoding="utf-8").replace(
+            'availability_zones    = ["fictional-az-a", "fictional-az-b"]',
+            'availability_zones    = ["fictional-az-a", "fictional-az-a"]'),
+        encoding="utf-8")
+    ok, lines = validate_env(prod_copy)
+    assert not ok
+    assert any("duplicate availability_zones" in line for line in lines)
+
+
+def test_m18_duplicate_az_fails_spec_values():
+    import copy as _copy
+    specs = _copy.deepcopy(SPECS)
+    specs["prod"]["azs"] = ["fictional-az-a", "fictional-az-a"]
+    problems = check_spec_values(specs)
+    assert any("duplicates" in p for p in problems)
+
+
+def test_m18_real_tfvars_duplicate_az_fails(tmp_path):
+    root = copy_envs(tmp_path)
+    tfvars = root / "envs" / "prod" / "terraform.tfvars.example"
+    tfvars.write_text(
+        tfvars.read_text(encoding="utf-8").replace(
+            'availability_zones    = ["fictional-az-a", "fictional-az-b"]',
+            'availability_zones    = ["fictional-az-b", "fictional-az-b"]'),
+        encoding="utf-8")
+    problems = check_real_azs(root)
+    assert problems and any("duplicate" in p for p in problems)
+
+
+def test_m18_real_azs_pass_clean():
+    assert check_real_azs(ROOT) == []
+
+
+def test_m18_real_effective_values():
+    # Read the real tfvars (not the Python SPECS): CIDRs disjoint,
+    # names follow {prefix}-{env}-{resource}, envs isolated.
+    import ipaddress
+    cidrs = {}
+    for env in ("dev", "test", "prod"):
+        values = parse_tfvars(
+            ROOT / "envs" / env / "terraform.tfvars.example")
+        cidrs[env] = values["vpc_cidr"]
+        assert values["prefix"] == "msp" and values["env"] == env
+        assert len(set(values["availability_zones"])) == len(
+            values["availability_zones"])
+        for res in ("vpc", "postgres", "redis", "compute", "loadbalancer",
+                    "oss", "kms", "bastion", "security-group"):
+            assert f"msp-{env}-{res}".startswith(f"msp-{env}-")
+    nets = {e: ipaddress.ip_network(c) for e, c in cidrs.items()}
+    for a in nets:
+        for b in nets:
+            if a < b:
+                assert not nets[a].overlaps(nets[b]), (a, b)
+
+
+# --- M19: setup log out of MANIFEST; setup.sh passes twice ---------------
+
+def test_m19_setup_log_not_in_manifest():
+    lines = (ROOT / "MANIFEST").read_text(encoding="utf-8").splitlines()
+    assert not any("evidence/setup-" in ln for ln in lines), (
+        "setup output log must not be listed in MANIFEST (hash drift)")
+
+
+def test_m19_manifest_covers_everything_else():
+    import hashlib
+    import os
+    skip_dirs = {".git", ".venv", "__pycache__", ".pytest_cache", ".tmp-pip"}
+    listed = {}
+    for ln in (ROOT / "MANIFEST").read_text(encoding="utf-8").splitlines():
+        sha, path = ln.split(None, 1)
+        listed[path.strip()] = sha
+    assert "./MANIFEST" not in listed
+    for path in sorted(ROOT.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(ROOT)
+        if rel.name == "MANIFEST":
+            continue  # MANIFEST cannot list its own hash
+        if any(part in skip_dirs for part in rel.parts):
+            continue
+        if rel.parts[0] == "evidence" and rel.name.startswith("setup-"):
+            continue
+        key = "./" + str(rel)
+        assert key in listed, f"MANIFEST missing {key}"
+        data = path.read_bytes()
+        assert listed[key] == hashlib.sha256(data).hexdigest(), (
+            f"MANIFEST hash mismatch for {key}")

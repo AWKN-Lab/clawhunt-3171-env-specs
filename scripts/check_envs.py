@@ -13,6 +13,8 @@ Checks, all against src.env_specs.SPECS and the env files on disk:
      defaults AND the check block; env/variable rename cannot bypass (M10)
   8. CIDR overlap and resource names checked against the real tfvars
      files and the real .tf name templates, not only Python constants (M12)
+  9. availability zones unique in the real tfvars, with the real
+     vpc_cidr, resource names and env isolation cross-checked (M18)
 
 Prints "ENV CHECK: PASS" and exits 0, or lists violations and exits 1.
 Negative control: scripts/mutation_check.py proves each check can go red.
@@ -36,6 +38,7 @@ from src.env_specs import (  # noqa: E402
     validate_prod_rules,
 )
 from src.validate import (  # noqa: E402
+    check_real_azs,
     check_real_cidrs,
     check_real_names,
     validate_env,
@@ -63,6 +66,7 @@ def run_checks(root: Path | None = None) -> list[str]:
     problems += [f"hard-gate: {p}" for p in run_hard_gate(root)]
     problems += [f"real-cidr: {p}" for p in check_real_cidrs(root)]
     problems += [f"real-name: {p}" for p in check_real_names(root)]
+    problems += [f"real-az: {p}" for p in check_real_azs(root)]
     return problems
 
 
@@ -73,9 +77,9 @@ def main() -> int:
         for p in problems:
             print(f"  - {p}")
         return 1
-    print("ENV CHECK: PASS (8 checks: cidr disjoint, names, prod rules, "
+    print("ENV CHECK: PASS (9 checks: cidr disjoint, names, prod rules, "
           "spec values, diff-table 6 items, 3 envs validate, hard gate, "
-          "real tfvars CIDR/names)")
+          "real tfvars CIDR/names, real tfvars AZ uniqueness)")
     return 0
 
 

@@ -1,0 +1,43 @@
+M18 real effective values — read from the real tfvars + .tf files
+(not from the Python SPECS constants)
+dev: prefix=msp env=dev vpc_cidr=10.20.0.0/16 availability_zones=['fictional-az-a'] unique=True deletion_protection=True public_access=False
+  name: msp-dev-vpc
+  name: msp-dev-postgres
+  name: msp-dev-redis
+  name: msp-dev-compute
+  name: msp-dev-loadbalancer
+  name: msp-dev-oss
+  name: msp-dev-kms
+  name: msp-dev-bastion
+  name: msp-dev-security-group
+test: prefix=msp env=test vpc_cidr=10.30.0.0/16 availability_zones=['fictional-az-a'] unique=True deletion_protection=True public_access=False
+  name: msp-test-vpc
+  name: msp-test-postgres
+  name: msp-test-redis
+  name: msp-test-compute
+  name: msp-test-loadbalancer
+  name: msp-test-oss
+  name: msp-test-kms
+  name: msp-test-bastion
+  name: msp-test-security-group
+prod: prefix=msp env=prod vpc_cidr=10.40.0.0/16 availability_zones=['fictional-az-a', 'fictional-az-b'] unique=True deletion_protection=True public_access=False
+  name: msp-prod-vpc
+  name: msp-prod-postgres
+  name: msp-prod-redis
+  name: msp-prod-compute
+  name: msp-prod-loadbalancer
+  name: msp-prod-oss
+  name: msp-prod-kms
+  name: msp-prod-bastion
+  name: msp-prod-security-group
+CIDR overlap pairs: none — mutually disjoint
+env isolation: CIDR sets disjoint: True
+env isolation: name prefixes distinct per env: True
+check_real_cidrs: PASS
+check_real_names: PASS
+check_real_azs: PASS
+public_access variable: present in all three envs' .tf + tfvars (real variable, not invented):
+  dev: variable declared=True, tfvars value=False, passed to security_group=True
+  test: variable declared=True, tfvars value=False, passed to security_group=True
+  prod: variable declared=True, tfvars value=False, passed to security_group=True
+M18 REAL VALUES CHECK: PASS

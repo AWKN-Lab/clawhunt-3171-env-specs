@@ -1,6 +1,7 @@
 == 1/5 pytest ==
-................................................s................        [100%]
-64 passed, 1 skipped in 0.42s
+................................................s....................... [ 90%]
+s.......                                                                 [100%]
+78 passed, 2 skipped in 1.79s
 == 2/5 mutation check ==
 M1 CAUGHT: prod deletion_protection=false -> prod deletion_protection must be true, got False
 M2 CAUGHT: test VPC overlaps dev (10.20.0.0/16) -> dev 10.20.0.0/16 overlaps test 10.20.0.0/16
@@ -10,43 +11,79 @@ M5 CAUGHT: prod log retention 30d instead of 180d -> prod log_retention_days: ex
 M6 CAUGHT: prod nodes 1 instead of 2 -> prod nodes: expected 2, got 1
 M7 CAUGHT: dev alert enabled instead of off -> dev alert must be off
 M8 CAUGHT: prod redis single replica instead of HA -> prod redis_replicas: expected 2, got 1
-M9 CAUGHT: check block deleted from real prod main.tf -> /tmp/tmp6st82smq/root/envs/prod/main.tf: check block deleted
-M10 CAUGHT: prod env renamed to production in real tfvars -> /tmp/tmpg4mth7zn/root/envs/prod/terraform.tfvars.example: env='production', expected 'prod' (renaming the env must not bypass prod rules)
-M11 CAUGHT: availability_zones dropped from a module call -> /tmp/tmp5lhm4n6r/root/envs/prod/main.tf: module "redis" is missing arguments: availability_zones
+M9 CAUGHT: check block deleted from real prod main.tf -> /tmp/tmphue7z72c/root/envs/prod/main.tf: check block deleted
+M10 CAUGHT: prod env renamed to production in real tfvars -> /tmp/tmprj08croq/root/envs/prod/terraform.tfvars.example: env='production', expected 'prod' (renaming the env must not bypass prod rules)
+M11 CAUGHT: availability_zones dropped from a module call -> /tmp/tmpmbtvfv5e/root/envs/prod/main.tf: module "redis" is missing arguments: availability_zones
 M12 CAUGHT: test VPC overlaps dev in real tfvars -> dev 10.20.0.0/16 overlaps test 10.20.0.0/16 (real tfvars)
-MUTATION CHECK: PASS 12/12
+M13 CAUGHT: prod availability_zones duplicated in real tfvars -> /tmp/tmpbnb6bzmv/root/envs/prod/terraform.tfvars.example: duplicate availability_zones: ['fictional-az-a', 'fictional-az-a'] (real tfvars)
+M14 CAUGHT: precondition blocks deleted from real prod main.tf -> /tmp/tmpnuk59ywp/root/envs/prod/main.tf: missing precondition for prod environment identity (expected condition 'var.env=="prod"' in a precondition block)
+MUTATION CHECK: PASS 14/14
 == 3/5 env guard check ==
-ENV CHECK: PASS (8 checks: cidr disjoint, names, prod rules, spec values, diff-table 6 items, 3 envs validate, hard gate, real tfvars CIDR/names)
+ENV CHECK: PASS (9 checks: cidr disjoint, names, prod rules, spec values, diff-table 6 items, 3 envs validate, hard gate, real tfvars CIDR/names, real tfvars AZ uniqueness)
 == 4/5 hard gate ==
-HARD GATE: PASS (prod rules enforced on real tfvars + variable defaults + check block; env/variable rename cannot bypass)
+HARD GATE: PASS (prod rules enforced on real tfvars + variable defaults + check block + Terraform preconditions; env/variable rename cannot bypass)
 == 5/5 MANIFEST check ==
 ./.gitignore: OK
-./README.md: FAILED
+./README.md: OK
 ./data/fictional_samples.md: OK
+./data/sample_outputs/terraform-validate-dev.txt: OK
+./data/sample_outputs/terraform-validate-prod.txt: OK
+./data/sample_outputs/terraform-validate-test.txt: OK
 ./data/sample_outputs/validate-dev.txt: OK
 ./data/sample_outputs/validate-prod-deletion-protection-false.txt: OK
 ./data/sample_outputs/validate-prod.txt: OK
 ./data/sample_outputs/validate-test.txt: OK
-./docs/specs-diff.md: FAILED
-./envs/dev/main.tf: FAILED
-./envs/dev/terraform.tfvars.example: FAILED
-./envs/prod/main.tf: FAILED
-./envs/prod/terraform.tfvars.example: FAILED
-./envs/test/main.tf: FAILED
-./envs/test/terraform.tfvars.example: FAILED
-./evidence/env-check-20261129.log: FAILED
-./evidence/mutation-check-20261129.log: FAILED
-./evidence/pytest-20261129.log: FAILED
-./evidence/setup-20261129.log: FAILED
+./docs/specs-diff.md: OK
+./envs/dev/main.tf: OK
+./envs/dev/terraform.tfvars.example: OK
+./envs/prod/main.tf: OK
+./envs/prod/terraform.tfvars.example: OK
+./envs/test/main.tf: OK
+./envs/test/terraform.tfvars.example: OK
+./evidence/env-check-20261129.log: OK
+./evidence/hard-gate-20261129.log: OK
+./evidence/mutation-check-20261129.log: OK
+./evidence/pytest-20261129.log: OK
+./evidence/real-values-check-20261129.log: OK
+./evidence/terraform-plan-prod-pass-20261129.log: OK
+./evidence/terraform-plan-prod-precondition-fail-20261129.log: OK
+./modules/bastion/main.tf: OK
+./modules/bastion/outputs.tf: OK
+./modules/bastion/variables.tf: OK
+./modules/compute/main.tf: OK
+./modules/compute/outputs.tf: OK
+./modules/compute/variables.tf: OK
+./modules/kms/main.tf: OK
+./modules/kms/outputs.tf: OK
+./modules/kms/variables.tf: OK
+./modules/loadbalancer/main.tf: OK
+./modules/loadbalancer/outputs.tf: OK
+./modules/loadbalancer/variables.tf: OK
+./modules/network/main.tf: OK
+./modules/network/outputs.tf: OK
+./modules/network/variables.tf: OK
+./modules/oss/main.tf: OK
+./modules/oss/outputs.tf: OK
+./modules/oss/variables.tf: OK
+./modules/postgres/main.tf: OK
+./modules/postgres/outputs.tf: OK
+./modules/postgres/variables.tf: OK
+./modules/redis/main.tf: OK
+./modules/redis/outputs.tf: OK
+./modules/redis/variables.tf: OK
+./modules/security_group/main.tf: OK
+./modules/security_group/outputs.tf: OK
+./modules/security_group/variables.tf: OK
 ./requirements.txt: OK
-./scripts/check_envs.py: FAILED
-./scripts/generate_samples.py: FAILED
-./scripts/mutation_check.py: FAILED
-./setup.sh: FAILED
+./scripts/check_envs.py: OK
+./scripts/generate_samples.py: OK
+./scripts/hard_gate.py: OK
+./scripts/mutation_check.py: OK
+./setup.sh: OK
 ./src/__init__.py: OK
-./src/env_specs.py: FAILED
-./src/validate.py: FAILED
+./src/env_specs.py: OK
+./src/validate.py: OK
 ./tests/conftest.py: OK
-./tests/test_env_specs.py: FAILED
-sha256sum: WARNING: 19 computed checksums did NOT match
-SELFTEST: FAIL (MANIFEST mismatch)
+./tests/test_env_specs.py: OK
+./tests/test_hard_gate.py: OK
+SELFTEST: PASS

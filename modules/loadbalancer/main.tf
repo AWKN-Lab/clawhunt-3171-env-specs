@@ -8,6 +8,14 @@ terraform {
 }
 
 resource "terraform_data" "stub" {
+  # M17: hard lifecycle precondition on the real public-access switch
+  # (guard form: dev/test pass vacuously, prod is enforced).
+  lifecycle {
+    precondition {
+      condition     = var.env != "prod" || var.public_access == false
+      error_message = "prod public_access must be false"
+    }
+  }
   input = {
     prefix = var.prefix,
     env = var.env,

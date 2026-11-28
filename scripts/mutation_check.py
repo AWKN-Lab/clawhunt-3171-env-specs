@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Mutation self-proof for ClawHunt #3171 (S2-INFRA-016).
 
-Twelve mutations; each must be caught by the check that owns it.
+Fourteen mutations; each must be caught by the check that owns it.
 A mutation that slips through fails the run — this proves the guard
-is not vacuously green. M1-M8 mutate a deep copy of the specs; M9-M12
+is not vacuously green. M1-M8 mutate a deep copy of the specs; M9-M14
 mutate a throwaway copy of the real env files (the real files are
 never modified).
 """
@@ -25,6 +25,7 @@ from src.env_specs import (  # noqa: E402
     validate_prod_rules,
 )
 from src.validate import (  # noqa: E402
+    check_real_azs,
     check_real_cidrs,
     validate_tf_file,
 )
@@ -73,7 +74,7 @@ MUTATIONS = [
 
 
 def _copy_envs(tmp: Path) -> Path:
-    """Throwaway copy of the real env files for M9-M12."""
+    """Throwaway copy of the real env files for M9-M14."""
     import shutil
 
     root = tmp / "root"
@@ -134,6 +135,29 @@ def _file_mutations() -> list:
             encoding="utf-8")
         out.append(("M12", "test VPC overlaps dev in real tfvars",
                     check_real_cidrs(root)))
+    # M13 (M18): duplicate an availability zone in the real prod tfvars
+    # — length is still 2, so only a uniqueness check can catch it.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_envs(Path(tmp))
+        tfvars = root / "envs" / "prod" / "terraform.tfvars.example"
+        tfvars.write_text(
+            tfvars.read_text(encoding="utf-8").replace(
+                'availability_zones    = ["fictional-az-a", "fictional-az-b"]',
+                'availability_zones    = ["fictional-az-a", "fictional-az-a"]'),
+            encoding="utf-8")
+        out.append(("M13", "prod availability_zones duplicated in real tfvars",
+                    check_real_azs(root)))
+    # M14 (M17): delete every precondition block from the real prod
+    # main.tf — the hard gate must fail on the missing preconditions.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_envs(Path(tmp))
+        main_tf = root / "envs" / "prod" / "main.tf"
+        text = re.sub(r"  precondition \{(.*?)\n  \}\n", "",
+                      main_tf.read_text(encoding="utf-8"), flags=re.DOTALL)
+        assert "precondition {" not in text
+        main_tf.write_text(text, encoding="utf-8")
+        out.append(("M14", "precondition blocks deleted from real prod main.tf",
+                    run_hard_gate(root)))
     return out
 
 
@@ -147,7 +171,8 @@ def main() -> int:
             caught += 1
         else:
             print(f"{mid} MISSED: {desc} (guard stayed green — FAIL)")
-    for mid, desc, problems in _file_mutations():
+    file_mutations = _file_mutations()
+    for mid, desc, problems in file_mutations:
         if problems:
             print(f"{mid} CAUGHT: {desc} -> {problems[0]}")
             caught += 1
@@ -163,7 +188,7 @@ def main() -> int:
     if baseline:
         print(f"BASELINE FAIL: unmutated specs have problems: {baseline}")
         return 1
-    total = len(MUTATIONS) + 4
+    total = len(MUTATIONS) + len(file_mutations)
     print(f"MUTATION CHECK: {'PASS' if caught == total else 'FAIL'} "
           f"{caught}/{total}")
     return 0 if caught == total else 1

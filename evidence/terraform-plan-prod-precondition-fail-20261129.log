@@ -1,0 +1,27 @@
+Terraform v1.5.7 — terraform plan NEGATIVE controls (read-only, no apply)
+Each case mutates one prod tfvars value so a precondition must fail.
+command per case: terraform init && terraform plan -input=false -var-file=terraform.tfvars.example
+
+=== case: deletion ===
+mutation: deletion_protection = true -> false
+init exit_code=0
+Error: Module output value precondition failed
+Error: Resource precondition failed
+prod deletion_protection must be true
+plan exit_code=1
+
+=== case: public ===
+mutation: public_access = false -> true
+init exit_code=0
+Error: Module output value precondition failed
+Error: Resource precondition failed
+prod public_access must be false
+plan exit_code=1
+
+=== case: env ===
+mutation: env = prod -> production
+init exit_code=0
+Error: Module output value precondition failed
+prod environment identity must be prod
+plan exit_code=1
+

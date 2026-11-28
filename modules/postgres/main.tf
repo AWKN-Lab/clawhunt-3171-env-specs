@@ -8,6 +8,14 @@ terraform {
 }
 
 resource "terraform_data" "stub" {
+  # M17: hard lifecycle precondition. The guard form (var.env != "prod"
+  # || ...) lets dev/test pass vacuously and enforces the rule in prod.
+  lifecycle {
+    precondition {
+      condition     = var.env != "prod" || var.deletion_protection == true
+      error_message = "prod deletion_protection must be true"
+    }
+  }
   input = {
     prefix = var.prefix,
     env = var.env,

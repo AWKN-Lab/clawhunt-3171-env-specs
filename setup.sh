@@ -61,6 +61,9 @@ echo "== 4/5 hard gate =="
 "$TEST_PY" scripts/hard_gate.py || { echo "SELFTEST: FAIL (hard gate)"; exit 1; }
 
 echo "== 5/5 MANIFEST check =="
+# M19: the setup output log itself is NOT listed in MANIFEST (it is
+# rewritten on every run, so listing it makes the hash drift and the
+# second run fail); only the other files are checksum-verified.
 [ -f MANIFEST ] || { echo "SELFTEST: FAIL (MANIFEST missing)"; exit 1; }
 (cd "$(pwd)" && sha256sum -c MANIFEST) || { echo "SELFTEST: FAIL (MANIFEST mismatch)"; exit 1; }
 

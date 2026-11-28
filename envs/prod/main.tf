@@ -193,9 +193,42 @@ module "loadbalancer" {
 
 output "vpc_cidr" {
   value = var.vpc_cidr
+
+  # M17: hard Terraform preconditions on the real prod variables (bound
+  # from the real tfvars at plan time). A failed precondition fails
+  # `terraform plan` outright — unlike the check block, which only warns.
+  # Module blocks cannot carry lifecycle in Terraform 1.5.7 ("lifecycle"
+  # is a reserved block type there), so the prod outputs host the
+  # preconditions, and the postgres / security_group / loadbalancer stub
+  # resources carry matching lifecycle preconditions (see modules/*/main.tf).
+  precondition {
+    condition     = var.env == "prod"
+    error_message = "prod environment identity must be prod"
+  }
+  precondition {
+    condition     = var.deletion_protection == true
+    error_message = "prod deletion_protection must be true"
+  }
+  precondition {
+    condition     = var.public_access == false
+    error_message = "prod public_access must be false"
+  }
 }
 
 output "resource_names" {
+  precondition {
+    condition     = var.env == "prod"
+    error_message = "prod environment identity must be prod"
+  }
+  precondition {
+    condition     = var.deletion_protection == true
+    error_message = "prod deletion_protection must be true"
+  }
+  precondition {
+    condition     = var.public_access == false
+    error_message = "prod public_access must be false"
+  }
+
   value = [
     "${var.prefix}-${var.env}-vpc",
     "${var.prefix}-${var.env}-postgres",
