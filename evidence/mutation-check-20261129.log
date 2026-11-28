@@ -1,0 +1,9 @@
+M1 CAUGHT: prod deletion_protection=false -> prod deletion_protection must be true, got False
+M2 CAUGHT: test VPC overlaps dev (10.20.0.0/16) -> dev 10.20.0.0/16 overlaps test 10.20.0.0/16
+M3 CAUGHT: prod resource name missing env segment -> bad resource name: msp-postgres
+M4 CAUGHT: prod backup retention 7d instead of 30d -> prod backup_retention_days: expected 30, got 7
+M5 CAUGHT: prod log retention 30d instead of 180d -> prod log_retention_days: expected 180, got 30
+M6 CAUGHT: prod nodes 1 instead of 2 -> prod nodes: expected 2, got 1
+M7 CAUGHT: dev alert enabled instead of off -> dev alert must be off
+M8 CAUGHT: prod redis single replica instead of HA -> prod redis_replicas: expected 2, got 1
+MUTATION CHECK: PASS 8/8

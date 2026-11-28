@@ -1,0 +1,5 @@
+Validating envs/prod ...
+Error: configuration is not valid:
+  - envs/prod/terraform.tfvars.example: deletion_protection=False disagrees with spec table True
+  - prod deletion_protection must be true, got False
+exit_code=1

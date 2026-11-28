@@ -1,0 +1,19 @@
+# prod — terraform.tfvars.example (ClawHunt #3171, S2-INFRA-016)
+# Copy to terraform.tfvars and fill in the deployment account values.
+# All values below are fictional sample data.
+# NEVER set deletion_protection=false or public_access=true in prod:
+# the check block in main.tf and scripts/check_envs.py both reject it.
+prefix                = "msp"
+env                   = "prod"
+vpc_cidr              = "10.40.0.0/16"
+db_instance           = "db.fictional-large"
+db_ha                 = true
+deletion_protection   = true
+public_access         = false
+backup_retention_days = 30
+redis_replicas        = 2
+node_count            = 2
+log_retention_days    = 180
+alert_enabled         = true
+alert_target          = "prod-oncall-group-fictional"
+ram_account           = "ram-msp-prod-fictional"

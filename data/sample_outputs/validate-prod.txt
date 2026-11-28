@@ -1,0 +1,4 @@
+Validating /home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3171-build/envs/prod ...
+Success! The configuration is valid.
+  prod: vpc 10.40.0.0/16, db 主备高规格, redis 主备, nodes 2, backup 30d, log 180d
+exit_code=0

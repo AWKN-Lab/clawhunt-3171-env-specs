@@ -1,0 +1,17 @@
+# test — terraform.tfvars.example (ClawHunt #3171, S2-INFRA-016)
+# Copy to terraform.tfvars and fill in the deployment account values.
+# All values below are fictional sample data.
+prefix                = "msp"
+env                   = "test"
+vpc_cidr              = "10.30.0.0/16"
+db_instance           = "db.fictional-small"
+db_ha                 = true
+deletion_protection   = true
+public_access         = false
+backup_retention_days = 7
+redis_replicas        = 2
+node_count            = 1
+log_retention_days    = 30
+alert_enabled         = true
+alert_target          = "test-alert-group-fictional"
+ram_account           = "ram-msp-test-fictional"

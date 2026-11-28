@@ -1,0 +1,4 @@
+Validating /home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3171-build/envs/test ...
+Success! The configuration is valid.
+  test: vpc 10.30.0.0/16, db 主备小规格, redis 主备, nodes 1, backup 7d, log 30d
+exit_code=0
